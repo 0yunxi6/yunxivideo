@@ -1,0 +1,17 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/yunqi_background" />
+        </shape>
+    </item>
+    <item android:gravity="center">
+        <vector
+            android:width="96dp"
+            android:height="96dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <path android:fillColor="#D98C18" android:pathData="M24,22h60a14,14 0,0 1,14 14v36a14,14 0,0 1,-14 14h-60a14,14 0,0 1,-14 -14v-36a14,14 0,0 1,14 -14z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M46,38 L72,54 L46,70 Z" />
+        </vector>
+    </item>
+</layer-list>

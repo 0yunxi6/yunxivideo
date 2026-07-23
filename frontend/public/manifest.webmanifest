@@ -1,0 +1,20 @@
+{
+  "name": "云栖 Video",
+  "short_name": "云栖",
+  "description": "聚合在线观影，热门影视剧、综艺、动漫高清在线播放。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e13",
+  "theme_color": "#0b0e13",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

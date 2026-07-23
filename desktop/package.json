@@ -1,0 +1,49 @@
+{
+  "name": "yunqi-video-desktop",
+  "private": true,
+  "version": "1.1.1",
+  "description": "云栖视频 Windows 客户端",
+  "author": "Yunqi Video",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/build-icon.mjs",
+    "build": "npm run icon && electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "electron-builder": "^26.0.12",
+    "sharp": "^0.34.3"
+  },
+  "build": {
+    "appId": "com.yunqi.video.desktop",
+    "productName": "云栖视频",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "artifactName": "yunqi-video-windows-${version}-${arch}-setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "云栖视频"
+    },
+    "portable": {
+      "artifactName": "yunqi-video-windows-${version}-${arch}-portable.${ext}"
+    }
+  }
+}

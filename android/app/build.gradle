@@ -1,0 +1,203 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.yunqi.video.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.yunqi.video.customer'
+        minSdk 23
+        targetSdk 35
+        versionCode 73
+        versionName '1.1.9'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        vectorDrawables { useSupportLibrary true }
+        def appBaseUrl = (project.findProperty('YUNQI_APP_BASE_URL') ?: System.getenv('YUNQI_APP_BASE_URL') ?: 'http://115.159.212.190').toString().replaceAll('/+$', '')
+        buildConfigField 'String', 'APP_BASE_URL', "\"${appBaseUrl}\""
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+        freeCompilerArgs += [
+                '-opt-in=kotlin.RequiresOptIn',
+                '-opt-in=androidx.compose.material3.ExperimentalMaterial3Api',
+                '-opt-in=androidx.compose.foundation.ExperimentalFoundationApi',
+                '-opt-in=androidx.compose.animation.ExperimentalAnimationApi'
+        ]
+    }
+
+    buildFeatures {
+        buildConfig true
+        compose true
+    }
+
+    composeOptions {
+        // Kotlin 1.9.25 ↔ Compose Compiler 1.5.15（与 Compose BOM 2024.12 = Compose 1.7 严格匹配，
+        // 否则 runtime IntStack pop 不平衡，崩 ArrayIndexOutOfBoundsException -2）
+        kotlinCompilerExtensionVersion '1.5.15'
+    }
+
+    androidResources {
+        noCompress += ['html', 'js', 'css', 'json', 'webmanifest', 'svg']
+    }
+
+    packaging {
+        resources {
+            excludes += [
+                    '/META-INF/{AL2.0,LGPL2.1}',
+                    '/META-INF/INDEX.LIST',
+                    '/META-INF/io.netty.versions.properties'
+            ]
+        }
+    }
+
+    // APK 输出命名规范化：yunqi-video-v<版本名>-<构建类型>.apk
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            outputFileName = "yunqi-video-v${variant.versionName}-${variant.buildType.name}.apk"
+        }
+    }
+
+    signingConfigs {
+        yunqi {
+            storeFile file('../keystore/yunqi-video.jks')
+            storePassword 'YunqiVideo2026!'
+            keyAlias 'yunqi-video'
+            keyPassword 'YunqiVideo2026!'
+        }
+        release {
+            def storeFilePath = project.findProperty('YUNQI_RELEASE_STORE_FILE')
+            if (storeFilePath) {
+                storeFile file(storeFilePath)
+                storePassword project.findProperty('YUNQI_RELEASE_STORE_PASSWORD') ?: ''
+                keyAlias project.findProperty('YUNQI_RELEASE_KEY_ALIAS') ?: ''
+                keyPassword project.findProperty('YUNQI_RELEASE_KEY_PASSWORD') ?: ''
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.yunqi
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (project.findProperty('YUNQI_RELEASE_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.yunqi
+            }
+        }
+    }
+}
+
+def npmCommand = System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm'
+def frontendDir = file('../../frontend')
+def frontendDist = file('../../frontend/dist-app')
+def webAssetsDir = file('src/main/assets/www')
+
+tasks.register('buildFrontendApp', Exec) {
+    workingDir frontendDir
+    commandLine npmCommand, 'run', 'build:app'
+}
+
+tasks.register('syncWebAssets', Copy) {
+    // 任务 22.2 + Property 9：把 frontend/dist-app 同步到 assets/www，
+    // 并通过 SHA-256 校验两侧 {相对路径 -> 哈希} 映射相等（R6.5）。
+    dependsOn tasks.named('buildFrontendApp')
+    from frontendDist
+    into webAssetsDir
+    doFirst {
+        if (!frontendDist.exists()) {
+            throw new GradleException("frontend/dist-app 不存在；请先执行 npm run build:app")
+        }
+        delete webAssetsDir
+    }
+    doLast {
+        def computeMap = { rootFile ->
+            def map = [:]
+            rootFile.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                def rel = rootFile.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+                def md = java.security.MessageDigest.getInstance('SHA-256')
+                f.withInputStream { is ->
+                    def buf = new byte[8192]
+                    int n
+                    while ((n = is.read(buf)) > 0) md.update(buf, 0, n)
+                }
+                map[rel] = md.digest().encodeHex().toString()
+            }
+            return map
+        }
+        def srcMap = computeMap(frontendDist)
+        def destMap = computeMap(webAssetsDir)
+        def diffs = []
+        (srcMap.keySet() + destMap.keySet()).each { k ->
+            if (srcMap[k] != destMap[k]) diffs << k
+        }
+        if (!diffs.isEmpty()) {
+            diffs.take(20).each { logger.error("syncWebAssets 哈希不一致: ${it}") }
+            throw new GradleException("syncWebAssets 校验失败：${diffs.size()} 个文件 SHA-256 不一致")
+        }
+        logger.lifecycle("syncWebAssets：${srcMap.size()} 个文件 SHA-256 一致")
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn tasks.named('syncWebAssets')
+}
+
+dependencies {
+    // 现有 WebView 壳依赖
+    implementation 'androidx.webkit:webkit:1.11.0'
+
+    // ── 原生 Compose 层（A 方案）──
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.activity:activity-compose:1.9.2'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.6'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6'
+
+    // Compose BOM
+    implementation platform('androidx.compose:compose-bom:2024.12.01')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.animation:animation'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+
+    // 导航
+    implementation 'androidx.navigation:navigation-compose:2.8.3'
+
+    // 协程
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+
+    // ExoPlayer (Media3) - 原生播放器
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
+    implementation 'androidx.media3:media3-common:1.4.1'
+
+    // Coil 图片加载（Material You 风格的轻量选择）
+    implementation 'io.coil-kt:coil-compose:2.6.0'
+
+    // Android 扫码确认网页登录
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+}

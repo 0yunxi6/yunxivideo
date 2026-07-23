@@ -1,0 +1,20 @@
+/**
+ * App 发布信息（集中配置，供网页「下载App」与移动端「检查更新」共用）。
+ *
+ * 注意：versionName/versionCode 必须与 android/app/build.gradle 保持一致。
+ * 升级流程：构建新 APK → 放入 backend/public/downloads/ → 改这里的版本与文件名。
+ */
+export const APP_RELEASE = {
+  versionName: '1.0.57',
+  versionCode: 58,
+  fileName: 'yunqi-video-v1.0.57-release.apk',
+  // 相对下载路径（前端拼上后端 origin，移动端用绝对 URL）
+  downloadPath: '/downloads/yunqi-video-v1.0.57-release.apk',
+  fileSize: 2798863,
+  changelog: [
+    '全新原生客户端，启动更快',
+    '支持投屏、下载与追更提醒',
+    '优化播放线路与解析稳定性',
+  ],
+  publishedAt: '2026-06-23',
+};

@@ -1,0 +1,8 @@
+<resources>
+    <color name="yunqi_background">#F6F2EA</color>
+    <color name="yunqi_surface">#FFFFFF</color>
+    <color name="yunqi_text">#1F2937</color>
+    <color name="yunqi_primary">#D98C18</color>
+    <color name="yunqi_primary_dark">#A45F0A</color>
+    <color name="yunqi_black">#111827</color>
+</resources>

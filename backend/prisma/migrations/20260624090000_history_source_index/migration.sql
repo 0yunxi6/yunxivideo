@@ -1,0 +1,2 @@
+-- Reserved migration. The required history lookup indexes were already created
+-- by the initial and mobile migrations, so no additional schema change is needed.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- DownloadManager 下载完成后的安装 Intent（APK 私有目录） -->
+    <external-files-path name="downloads" path="Download/" />
+    <external-files-path name="updates" path="downloads/" />
+    <!-- 私有 cache 临时下载文件（HLS 拼接前的位置） -->
+    <cache-path name="cache" path="." />
+    <!-- 公共 /sdcard/Movies/yunqi-downloads/ 用 external-path 配 -->
+    <external-path name="external_movies" path="Movies/" />
+    <external-path name="external_root" path="." />
+</paths>

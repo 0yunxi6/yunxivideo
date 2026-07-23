@@ -1,0 +1,33 @@
+node_modules/
+**/node_modules/
+dist/
+dist-app/
+**/dist/
+.cache/
+.npm/
+*.log
+.DS_Store
+.env
+.env.*
+*.tar.gz
+generated-images/
+.playwright-mcp/
+.playwright-cli/
+output/
+artifacts/
+
+# 构建产物 & 大二进制（可重新生成，不入库）
+desktop/release/
+**/release/win-unpacked/
+*.exe
+*.dll
+*.apk
+*.dat
+*.pak
+*.bin
+backend/public/downloads/
+# 审计/预览截图
+*.png
+*.jpg
+*.jpeg
+prod-audit-*.png

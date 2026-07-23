@@ -1,0 +1,297 @@
+// Prisma schema —— VIP 视频解析工作台
+// 文档: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  CHECK
+  LOGIN
+  EXPORT
+}
+
+enum AuditStatus {
+  SUCCESS
+  FAILED
+}
+
+enum QrLoginStatus {
+  PENDING
+  CONFIRMED
+  CONSUMED
+  CANCELLED
+  EXPIRED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  // argon2 哈希，绝不存明文
+  passwordHash String
+  isEmailVerified Boolean @default(false)
+  displayName  String?
+  avatar       String?  // 头像 URL 或 data URI（个人中心用）
+  bio          String?  // 个性签名
+  role         Role     @default(USER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  history       PlayHistory[]
+  favorites     Favorite[]
+  mobileHistory   MobileHistory[]
+  mobileFavorites MobileFavorite[]
+  auditLogs     AuditLog[]
+  qrLoginSessions QrLoginSession[]
+  passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+
+  @@map("users")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
+}
+
+model QrLoginSession {
+  id               String        @id @default(cuid())
+  challengeHash    String        @unique
+  status           QrLoginStatus @default(PENDING)
+  user             User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           String?
+  browserUserAgent String?
+  expiresAt        DateTime
+  confirmedAt      DateTime?
+  consumedAt       DateTime?
+  createdAt        DateTime      @default(now())
+
+  @@index([status, expiresAt])
+  @@index([userId])
+  @@map("qr_login_sessions")
+}
+
+model AuditLog {
+  id             String      @id @default(cuid())
+  action         AuditAction
+  module         String
+  targetId       String?
+  targetName     String?
+  status         AuditStatus @default(SUCCESS)
+  message        String
+  detail         Json?
+  operator       User?       @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  operatorId     String?
+  operatorEmail  String?
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime    @default(now())
+
+  @@index([createdAt])
+  @@index([module, action])
+  @@index([operatorId])
+  @@map("audit_logs")
+}
+
+// 存 refresh token 的哈希（不存原文），支持登出/吊销与多设备会话
+model RefreshToken {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tokenHash String   @unique
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model ParseSource {
+  id        String   @id @default(cuid())
+  name      String
+  // 解析源 URL 前缀，前端拼接编码后的视频链接
+  urlPrefix String
+  badge     String?
+  enabled   Boolean  @default(true)
+  // 排序权重，越小越靠前
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("parse_sources")
+}
+
+model Platform {
+  id        String   @id @default(cuid())
+  name      String
+  domain    String   @unique
+  color     String   @default("#00d084")
+  enabled   Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("platforms")
+}
+
+// 内容源（采集资源站，MacCMS / 苹果CMS 格式 API）
+model ContentProvider {
+  id        String   @id @default(cuid())
+  name      String
+  // 采集 API 基础地址，如 https://example.com/api.php/provide/vod/
+  apiUrl    String
+  enabled   Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("content_providers")
+}
+
+// 观看历史：面向影视条目，记录到第几集与进度
+model PlayHistory {
+  id          String   @id @default(cuid())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  // 内容源 + 该源内的影片 ID，唯一定位一部影视
+  providerId  String
+  vodId       String
+  title       String
+  cover       String?
+  // 观看到的分集（索引 + 名称）
+  episodeIndex Int     @default(0)
+  episodeName  String?
+  // 播放进度（秒），用于续播
+  positionSec  Int     @default(0)
+  durationSec  Int     @default(0)
+  playedAt     DateTime @default(now())
+
+  // 同一用户同一影片只保留一条（续播更新）
+  @@unique([userId, providerId, vodId])
+  @@index([userId, playedAt])
+  @@map("play_history")
+}
+
+// 收藏：面向影视条目
+model Favorite {
+  id         String   @id @default(cuid())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  providerId String
+  vodId      String
+  title      String
+  cover      String?
+  remarks    String?  // 备注，如「更新至20集」
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, providerId, vodId])
+  @@index([userId])
+  @@map("favorites")
+}
+
+// ===== 移动端（Android 原生客户端）=====
+// App 的历史/收藏按 sourceUrl（播放链接字符串）标识，与网页端模型不同，独立存储。
+
+model MobileHistory {
+  id              String   @id @default(cuid())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId          String
+  sourceUrl       String
+  catalogRef      String   @default("")
+  title           String   @default("")
+  seriesTitle     String   @default("")
+  episode         String   @default("")
+  platform        String   @default("")
+  platformLabel   String   @default("")
+  cover           String   @default("")
+  apiUrl          String   @default("")
+  apiName         String   @default("")
+  quality         String   @default("auto")
+  playCount       Int      @default(1)
+  positionSeconds Int      @default(0)
+  durationSeconds Int      @default(0)
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+
+  @@unique([userId, sourceUrl])
+  @@index([userId, updatedAt])
+  @@index([userId, catalogRef])
+  @@map("mobile_history")
+}
+
+model MobileFavorite {
+  id            String   @id @default(cuid())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+  sourceUrl     String
+  catalogRef    String   @default("")
+  title         String   @default("")
+  seriesTitle   String   @default("")
+  episode       String   @default("")
+  cover         String   @default("")
+  platform      String   @default("")
+  platformLabel String   @default("")
+  note          String   @default("")
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, sourceUrl])
+  @@index([userId])
+  @@index([userId, catalogRef])
+  @@map("mobile_favorites")
+}
+
+model CatalogAlias {
+  id             String   @id @default(cuid())
+  providerId     String
+  staleVodId     String
+  canonicalVodId String
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([providerId, staleVodId])
+  @@index([expiresAt])
+  @@map("catalog_aliases")
+}
